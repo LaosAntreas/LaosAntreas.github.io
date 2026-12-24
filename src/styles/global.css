@@ -19,11 +19,15 @@ a:focus-visible { outline: 1px solid var(--fg); outline-offset: 3px; }
 .home .role { color: var(--dim); }
 .home .about { margin: 28px 0; }
 .links { display: flex; flex-wrap: wrap; gap: 8px 24px; list-style: none; margin: 0; padding: 0; }
-[data-view=fade] .intro { width: min(440px, 38vw); margin-left: clamp(24px, 8vw, 128px); }
+[data-view=fade] .intro { width: min(440px, 38vw); margin-left: clamp(24px, 8vw, 128px); padding: 40px 0; }
 @media (max-width: 800px) {
-  [data-view=fade] #turbulence { -webkit-mask-image: linear-gradient(to bottom, transparent 50%, #000 95%); mask-image: linear-gradient(to bottom, transparent 50%, #000 95%); }
-  [data-view=fade] .home { align-items: flex-start; }
-  [data-view=fade] .intro { width: auto; margin: 0; padding: 64px 24px; }
+  /* the text block is solid and fades out just below itself, however long the text gets */
+  [data-view=fade] #turbulence { -webkit-mask-image: none; mask-image: none; }
+  [data-view=fade] .home { align-items: flex-start; padding-bottom: 180px; }
+  [data-view=fade] .intro { position: relative; width: 100%; margin: 0; padding: 64px 24px 16px; background: var(--bg); }
+  [data-view=fade] .intro::after { content: ""; position: absolute; inset: 100% 0 auto; height: 240px; background: linear-gradient(var(--bg), transparent); pointer-events: none; }
+  .links { row-gap: 0; }
+  .links a { display: inline-block; padding: 9px 0; }
   .home h1 { font-size: 28px; }
 }
 

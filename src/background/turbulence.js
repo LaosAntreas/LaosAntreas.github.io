@@ -97,24 +97,33 @@ function draw() {
 const P = { x: 0, y: 0, vx: 0, vy: 0, t: 0, inside: false, held: 0 };
 const release = () => { P.held = 0; };
 const leave = () => { P.inside = false; release(); };
+function move(x, y) {
+  const t = performance.now(), dt = Math.max(1, t - P.t) / 1000;
+  if (P.inside) { P.vx = 0.6 * P.vx + 0.4 * (x - P.x) / dt; P.vy = 0.6 * P.vy + 0.4 * (y - P.y) / dt; }
+  else P.vx = P.vy = 0;
+  P.x = x; P.y = y; P.t = t; P.inside = true;
+}
+function press(x, y, target) {
+  if (!P.inside) P.vx = P.vy = 0;
+  P.x = x; P.y = y; P.t = performance.now(); P.inside = true;
+  // holding on text or a link keeps its normal meaning (select, click)
+  if (!target.closest?.('.intro, .sheet')) P.held = performance.now();
+}
 if (!still) {
-  addEventListener('pointermove', (e) => {
-    const t = performance.now(), dt = Math.max(1, t - P.t) / 1000;
-    if (P.inside) { P.vx = 0.6 * P.vx + 0.4 * (e.clientX - P.x) / dt; P.vy = 0.6 * P.vy + 0.4 * (e.clientY - P.y) / dt; }
-    else P.vx = P.vy = 0;
-    P.x = e.clientX; P.y = e.clientY; P.t = t; P.inside = true;
-  }, { passive: true });
-  document.documentElement.addEventListener('pointerleave', leave);
-  addEventListener('pointercancel', leave);
-  addEventListener('pointerdown', (e) => {
-    // holding on text or a link keeps its normal meaning (select, click)
-    if (e.button !== 0 || e.target.closest?.('.intro, .sheet')) return;
-    if (!P.inside) P.vx = P.vy = 0;
-    P.x = e.clientX; P.y = e.clientY; P.inside = true; P.held = performance.now();
-  });
+  const notTouch = (fn) => (e) => { if (e.pointerType !== 'touch') fn(e); };
+  addEventListener('pointermove', notTouch((e) => move(e.clientX, e.clientY)), { passive: true });
+  addEventListener('pointerdown', notTouch((e) => { if (e.button === 0) press(e.clientX, e.clientY, e.target); }));
   addEventListener('mousedown', (e) => { if (P.held) e.preventDefault(); }); // no text selection while stirring
-  addEventListener('pointerup', (e) => { release(); if (e.pointerType !== 'mouse') leave(); });
+  addEventListener('pointerup', release);
+  addEventListener('pointercancel', notTouch(leave));
+  document.documentElement.addEventListener('pointerleave', notTouch(leave));
   addEventListener('blur', release);
+  // Touch events keep coming while the page scrolls (pointer events are cancelled), so a finger can do both.
+  const finger = (fn) => (e) => { const f = e.touches[0]; fn(f.clientX, f.clientY, e.target); };
+  addEventListener('touchstart', (e) => { if (e.touches.length === 1) { P.inside = false; finger(press)(e); } }, { passive: true });
+  addEventListener('touchmove', finger(move), { passive: true });
+  addEventListener('touchend', (e) => { if (!e.touches.length) leave(); });
+  addEventListener('touchcancel', leave);
 }
 function sendPointer() {
   const t = performance.now(), moving = t - P.t < 80;

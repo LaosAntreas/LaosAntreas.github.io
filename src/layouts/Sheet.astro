@@ -1,0 +1,11 @@
+---
+import Base from './Base.astro';
+import { site } from '../site';
+const { title, description } = Astro.props;
+---
+<Base title={title} description={description} view="read">
+  <div class="sheet">
+    <nav><a href="/">{site.name}</a><a href="/blog">blog</a></nav>
+    <main><slot /></main>
+  </div>
+</Base>

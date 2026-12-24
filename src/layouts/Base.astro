@@ -1,0 +1,27 @@
+---
+import '@fontsource/jetbrains-mono/400.css';
+import '../styles/global.css';
+import { ClientRouter } from 'astro:transitions';
+import { site } from '../site';
+
+interface Props { title?: string; description?: string; view: 'fade' | 'read' }
+const { title, description = `${site.name}, ${site.role}`, view } = Astro.props;
+---
+<!doctype html>
+<html lang="en" transition:animate="none">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0c0c0b" />
+    <meta name="description" content={description} />
+    <link rel="icon" href="/favicon.svg" />
+    <title>{title ? `${title} · ${site.name}` : site.name}</title>
+    <ClientRouter />
+  </head>
+  <body data-view={view}>
+    <!-- persisted, so the flow carries on across page changes -->
+    <canvas id="turbulence" aria-hidden="true" transition:persist></canvas>
+    <slot />
+    <script>import '../background/turbulence.js';</script>
+  </body>
+</html>

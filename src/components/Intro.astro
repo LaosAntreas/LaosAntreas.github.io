@@ -1,0 +1,14 @@
+---
+import { site } from '../site';
+import { getPosts } from '../posts';
+const links = [...site.links];
+if ((await getPosts()).length) links.push({ label: 'blog', href: '/blog' });
+---
+<main class="home">
+  <div class="intro">
+    <h1>{site.name}</h1>
+    <p class="role">{site.role}</p>
+    <p class="about">{site.about}</p>
+    <ul class="links">{links.map((l) => <li><a href={l.href} target={l.newTab && '_blank'} rel={l.newTab && 'noopener'}>{l.label}</a></li>)}</ul>
+  </div>
+</main>

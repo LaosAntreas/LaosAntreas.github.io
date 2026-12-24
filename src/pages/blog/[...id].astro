@@ -1,0 +1,38 @@
+---
+// Serves the post list at /blog and each post at /blog/<folder>. With no posts, neither exists.
+import 'katex/dist/katex.min.css';
+import { render } from 'astro:content';
+import Sheet from '../../layouts/Sheet.astro';
+import { getPosts, isoDate } from '../../posts';
+export async function getStaticPaths() {
+  const posts = await getPosts();
+  if (!posts.length) return [];
+  return [
+    { params: { id: undefined }, props: { posts } },
+    ...posts.map((post) => ({ params: { id: post.id }, props: { post } })),
+  ];
+}
+const { post, posts } = Astro.props;
+const Content = post && (await render(post)).Content;
+---
+<Sheet title={post?.data.title ?? 'Blog'} description={post?.data.summary}>
+  {post ? (
+    <article>
+      <h1>{post.data.title}</h1>
+      <time datetime={isoDate(post.data.date)}>{isoDate(post.data.date)}</time>
+      <div class="prose"><Content /></div>
+    </article>
+  ) : (
+    <Fragment>
+      <h1>Blog</h1>
+      <ul class="posts">
+        {posts.map((p) => (
+          <li>
+            <time datetime={isoDate(p.data.date)}>{isoDate(p.data.date)}</time>
+            <div><a href={`/blog/${p.id}`}>{p.data.title}</a>{p.data.draft && ' [draft]'}{p.data.summary && <p>{p.data.summary}</p>}</div>
+          </li>
+        ))}
+      </ul>
+    </Fragment>
+  )}
+</Sheet>

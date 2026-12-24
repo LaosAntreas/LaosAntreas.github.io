@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Turbulence SDE — Monospace × Single Weight</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400&display=block" rel="stylesheet">
+<style>
+  :root { --bg: #0c0c0b; --fg: #e9e5d8; --dim: rgba(233,229,216,.45); }
+  body.paper { --bg: #ece8dc; --fg: #161513; --dim: rgba(22,21,19,.45); }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); overflow: hidden; }
+  * { font-family: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace; font-weight: 400 !important; font-style: normal; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; touch-action: none; cursor: crosshair; }
+  #panel {
+    position: fixed; top: 12px; right: 12px; width: 272px; padding: 12px 14px 10px; font-size: 11px; line-height: 18px;
+    background: var(--bg); border: 1px solid var(--fg); user-select: none; max-height: calc(100vh - 24px); overflow: auto;
+  }
+  #panel.hidden { display: none; }
+  #toggle { position: fixed; top: 12px; right: 12px; font-size: 11px; background: var(--bg); color: var(--fg); border: 1px solid var(--fg); padding: 2px 8px; cursor: pointer; display: none; }
+  #panel.hidden + #toggle { display: block; }
+  .row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 3px 0; }
+  .lbl { width: 62px; flex: none; color: var(--dim); text-transform: uppercase; letter-spacing: .04em; }
+  .opt { cursor: pointer; padding: 0 4px; border: 1px solid transparent; }
+  .opt:hover { border-color: var(--dim); }
+  .opt.on { background: var(--fg); color: var(--bg); }
+  .val { width: 44px; text-align: right; flex: none; }
+  input[type=range] { -webkit-appearance: none; appearance: none; flex: 1; min-width: 0; height: 18px; background: transparent; margin: 0; }
+  input[type=range]::-webkit-slider-runnable-track { height: 1px; background: var(--fg); }
+  input[type=range]::-moz-range-track { height: 1px; background: var(--fg); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 7px; height: 13px; background: var(--fg); margin-top: -6px; border: 0; border-radius: 0; }
+  input[type=range]::-moz-range-thumb { width: 7px; height: 13px; background: var(--fg); border: 0; border-radius: 0; }
+  input[type=text] { flex: 1; min-width: 0; background: transparent; color: var(--fg); border: 0; border-bottom: 1px solid var(--dim); font-size: 11px; padding: 1px 2px; outline: none; }
+  hr { border: 0; border-top: 1px dashed var(--dim); margin: 8px 0; }
+  .hint { color: var(--dim); font-size: 10px; line-height: 15px; margin-top: 6px; }
+  .head { display: flex; justify-content: space-between; margin-bottom: 6px; }
+  .x { cursor: pointer; color: var(--dim); }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="panel">
+  <div class="head"><span>TURBULENCE.SDE</span><span class="x" id="hide">[h] hide</span></div>
+  <div class="row"><span class="lbl">view</span><span class="opt" data-k="mode" data-v="text">text</span><span class="opt" data-k="mode" data-v="field">field</span></div>
+  <div class="row"><span class="lbl">quantity</span><span class="opt" data-k="qty" data-v="absw">|ω|</span><span class="opt" data-k="qty" data-v="w">ω</span><span class="opt" data-k="qty" data-v="dye">dye θ</span><span class="opt" data-k="qty" data-v="speed">|u|</span></div>
+  <div class="row"><span class="lbl">ramp</span><span class="opt" data-k="ramp" data-v="ascii">ascii</span><span class="opt" data-k="ramp" data-v="short">short</span><span class="opt" data-k="ramp" data-v="blocks">blocks</span><span class="opt" data-k="ramp" data-v="math">math</span><span class="opt" data-k="ramp" data-v="custom">custom</span></div>
+  <div class="row"><span class="lbl"></span><input type="text" id="custom" spellcheck="false" value=" .·:-=+*≈≡#%@"></div>
+  <hr>
+  <div class="row"><span class="lbl">size</span><input type="range" id="size" min="8" max="24" step="1"><span class="val" id="size-v"></span></div>
+  <div class="row"><span class="lbl">exposure</span><input type="range" id="exposure" min="0.25" max="3" step="0.01"><span class="val" id="exposure-v"></span></div>
+  <div class="row"><span class="lbl">gamma</span><input type="range" id="gamma" min="0.4" max="2" step="0.01"><span class="val" id="gamma-v"></span></div>
+  <hr>
+  <div class="row"><span class="lbl">eddies</span><span class="opt" data-k="scale" data-v="1">×1</span><span class="opt" data-k="scale" data-v="2">×2</span><span class="opt" data-k="scale" data-v="4">×4</span></div>
+  <div class="row"><span class="lbl">viscos ν</span><input type="range" id="nuLog" min="-4.5" max="-0.5" step="0.05"><span class="val" id="nuLog-v"></span></div>
+  <div class="row"><span class="lbl">σ² = ε</span><input type="range" id="eps" min="0" max="6" step="0.01"><span class="val" id="eps-v"></span></div>
+  <div class="row"><span class="lbl">k_f</span><input type="range" id="kf" min="2" max="40" step="0.5"><span class="val" id="kf-v"></span></div>
+  <div class="row"><span class="lbl">drag α</span><input type="range" id="alpha" min="0" max="1.5" step="0.01"><span class="val" id="alpha-v"></span></div>
+  <div class="row"><span class="lbl">speed</span><input type="range" id="speed" min="0.25" max="6" step="0.25"><span class="val" id="speed-v"></span></div>
+  <hr>
+  <div class="row"><span class="lbl">stream</span><span class="opt" data-k="stream" data-v="off">off</span><span class="opt" data-k="stream" data-v="jet">jet</span><span class="opt" data-k="stream" data-v="shear">shear</span><span class="opt" data-k="stream" data-v="wake">wake</span></div>
+  <div class="row"><span class="lbl">stream U</span><input type="range" id="U" min="0" max="8" step="0.05"><span class="val" id="U-v"></span></div>
+  <div class="row"><span class="lbl">width</span><input type="range" id="sR" min="0.02" max="0.2" step="0.005"><span class="val" id="sR-v"></span></div>
+  <hr>
+  <div class="row"><span class="lbl">brush</span><input type="range" id="brush" min="0.08" max="0.8" step="0.01"><span class="val" id="brush-v"></span></div>
+  <hr>
+  <div class="row"><span class="opt" id="pause">pause</span><span class="opt" id="reseed">reseed</span><span class="opt" id="theme">paper</span><span class="opt" data-k="spectrum" data-v="toggle">E(k)</span><span class="opt" data-k="caption" data-v="toggle">caption</span></div>
+  <div class="hint">move: drag the fluid (drift) · hold: local noise σ(x) (diffusion) · shift/right-hold: local drag · alt/middle-drag: move the jet or obstacle · wheel: σ · space: pause · r: reseed · v: view</div>
+</div>
+<div id="toggle">[h] panel</div>
+
+<script id="worker-src" type="text/plain">/*WORKER*/</script>
+<script>/*PRETEXT*/</script>
+<script>
+(() => {
+const { prepare, prepareWithSegments, layoutWithLines, measureNaturalWidth } = Pretext;
+const $ = (id) => document.getElementById(id);
+const canvas = $('c'), ctx = canvas.getContext('2d');
+
+const RAMPS = {
+  ascii: " .'`^\",:;Il!i><~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$",
+  short: " .:-=+*#%@",
+  blocks: " ·░▒▓█",
+  math: " ·∙∘:∴∷≈≡∫∑∏∆∇∂ΦΨΩ",
+};
+const cfg = { mode: 'text', qty: 'absw', ramp: 'ascii', size: 13, exposure: 1, gamma: 1.45,
+  eps: 1, kf: 10, alpha: 0.15, speed: 2, brush: 0.25, scale: '2', nuLog: -4.5, stream: 'off', U: 3, sR: 0.07, sx: 0.1, sy: 0.5, spectrum: true, caption: true, paused: false, paper: false };
+try { Object.assign(cfg, JSON.parse(localStorage.getItem('turb-sde-v1') || '{}')); cfg.paused = false; } catch (e) {}
+const save = () => { try { localStorage.setItem('turb-sde-v1', JSON.stringify(cfg)); } catch (e) {} };
+
+// ───────── worker ─────────
+const worker = new Worker(URL.createObjectURL(new Blob([$('worker-src').textContent], { type: 'text/javascript' })));
+let Nx = 0, Ny = 0, latest = null, spec = null, inflight = false;
+worker.onmessage = (e) => { const m = e.data; if (m.type === 'frame') { latest = m; if (m.spec) spec = m.spec; inflight = false; } };
+const STREAM_ID = { off: 0, jet: 1, shear: 2, wake: 3 };
+const nuVal = () => (cfg.nuLog <= -4.45 ? 0 : Math.pow(10, cfg.nuLog));
+const simParams = () => ({ nu: nuVal(), eps: cfg.eps, kf: cfg.kf, alpha: cfg.alpha, stream: STREAM_ID[cfg.stream], U: cfg.U, sx: cfg.sx, sy: cfg.sy, sR: cfg.sR });
+function requestFrame() { if (!inflight) { inflight = true; worker.postMessage({ type: 'frame' }); } }
+
+// ───────── typography (Pretext) ─────────
+let FONT = '', adv = 8, lh = 16, cols = 0, rows = 0, x0 = 0, y0 = 0, W = 0, H = 0, dpr = 1;
+let lutCodes = new Uint16Array(256), glyphCount = 0, rejected = [], rowDrift = 0;
+let codes = new Uint16Array(0), dither = new Float32Array(0), boxes = [];
+let sx0, sx1, swx, sy0, sy1, swy;
+const SPACE = 32;
+
+function measureChar(ch) { return measureNaturalWidth(prepare(ch, FONT)); }
+
+function buildRamp() {
+  const src = cfg.ramp === 'custom' ? $('custom').value : RAMPS[cfg.ramp];
+  const chars = [...new Set(Array.from(src))].filter((c) => c !== ' ' && c !== '\n');
+  // Pretext measures every glyph's advance. In a monospace grid any glyph that falls back to
+  // another font (different width) would break column alignment, so it is rejected.
+  rejected = [];
+  const ok = chars.filter((c) => { const w = measureChar(c); const good = Math.abs(w - adv) < 0.02; if (!good) rejected.push(c); return good; });
+  // ink coverage of each glyph inside its Pretext-measured cell → brightness ordering
+  const cw = Math.max(1, Math.ceil(adv * dpr)), ch = Math.max(1, Math.ceil(lh * dpr));
+  const oc = document.createElement('canvas'); oc.width = cw; oc.height = ch;
+  const o = oc.getContext('2d', { willReadFrequently: true });
+  const cov = [{ c: ' ', v: 0 }];
+  for (const c of ok) {
+    o.setTransform(1, 0, 0, 1, 0, 0); o.clearRect(0, 0, cw, ch); o.setTransform(dpr, 0, 0, dpr, 0, 0);
+    o.font = FONT; o.textBaseline = 'middle'; o.fillStyle = '#000'; o.fillText(c, 0, lh / 2);
+    const d = o.getImageData(0, 0, cw, ch).data; let s = 0;
+    for (let i = 3; i < d.length; i += 4) s += d[i];
+    cov.push({ c, v: s / (255 * cw * ch) });
+  }
+  cov.sort((a, b) => a.v - b.v);
+  const vmax = cov[cov.length - 1].v || 1;
+  glyphCount = cov.length;
+  for (let i = 0; i < 256; i++) {
+    const target = (i / 255) * vmax; let best = 0, bd = 1e9;
+    for (let g = 0; g < cov.length; g++) { const dd = Math.abs(cov[g].v - target); if (dd < bd) { bd = dd; best = g; } }
+    lutCodes[i] = cov[best].c.charCodeAt(0);
+  }
+  rampChars = cov.map((x) => x.c).join('');
+}
+let rampChars = '';
+
+function pickGrid(colsN, aspect) {
+  // eddy scale ×s: a coarser sim grid under the same text grid → every scale (forcing, dissipation) grows s× on screen
+  let nx = 32; while (nx < colsN * 1.2 / +cfg.scale && nx < 256) nx *= 2;
+  const r = Math.round(Math.log2(aspect));
+  const ny = r >= 1 ? nx / 2 : r <= -1 ? nx * 2 : nx;
+  return [nx, Math.min(256, ny)];
+}
+
+function layoutAll() {
+  dpr = Math.min(2, window.devicePixelRatio || 1);
+  W = innerWidth; H = innerHeight;
+  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+  FONT = `400 ${cfg.size}px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace`;
+  adv = measureChar('M');
+  lh = Math.round(cfg.size * 1.18);
+  cols = Math.max(10, Math.floor(W / adv)); rows = Math.max(6, Math.floor(H / lh));
+  buildRamp();
+  // verify a full row with Pretext: monospace ⇒ width must be exactly cols × advance
+  let sample = ''; while (sample.length < cols) sample += rampChars.replace(/ /g, '') || 'M';
+  const rowW = measureNaturalWidth(prepare(sample.slice(0, cols), FONT));
+  rowDrift = rowW - cols * adv;
+  x0 = Math.round((W - rowW) / 2); y0 = Math.round((H - rows * lh) / 2);
+  codes = new Uint16Array(cols * rows);
+  dither = new Float32Array(cols * rows);
+  for (let i = 0; i < dither.length; i++) { // interleaved gradient noise, stable per cell
+    const c = i % cols, r = (i / cols) | 0;
+    dither[i] = ((52.9829189 * ((0.06711056 * c + 0.00583715 * r) % 1)) % 1) - 0.5;
+  }
+  const [nx, ny] = pickGrid(cols, W / H);
+  if (nx !== Nx || ny !== Ny) {
+    Nx = nx; Ny = ny;
+    const kc = (2 / 3) * Math.min(Nx / 2, Nx / 2);
+    $('kf').max = Math.floor(kc * 0.75);
+    if (!cfg._kfUser) cfg.kf = Math.max(3, Math.round(Nx / 24));
+    cfg.kf = Math.min(cfg.kf, +$('kf').max);
+    syncUI();
+    latest = null; inflight = false;
+    worker.postMessage({ type: 'init', Nx, Ny, p: simParams(), view: cfg.qty, speed: cfg.speed, paused: cfg.paused });
+  }
+  // separable bilinear sampling: cell centre (pixel) → sim grid
+  sx0 = new Int32Array(cols); sx1 = new Int32Array(cols); swx = new Float32Array(cols);
+  sy0 = new Int32Array(rows); sy1 = new Int32Array(rows); swy = new Float32Array(rows);
+  for (let c = 0; c < cols; c++) { const f = (x0 + (c + 0.5) * adv) / W * Nx - 0.5, i = Math.floor(f); swx[c] = f - i; sx0[c] = ((i % Nx) + Nx) % Nx; sx1[c] = (sx0[c] + 1) % Nx; }
+  for (let r = 0; r < rows; r++) { const f = (y0 + (r + 0.5) * lh) / H * Ny - 0.5, j = Math.floor(f); swy[r] = f - j; sy0[r] = (((j % Ny) + Ny) % Ny) * Nx; sy1[r] = (((j + 1) % Ny + Ny) % Ny) * Nx; }
+  buildCaption();
+}
+
+// ───────── caption: laid out by Pretext, written into the same grid ─────────
+const CAPTION = [
+  'TURBULENCE · SDE',
+  '',
+  'dω = [ −u·∇ω − αω − ν(−Δ)⁴ω + ∇×f ] dt + σ dW',
+  '',
+  '2D Navier–Stokes driven by white-in-time noise on a ring |k| ≈ k_f, plus an optional steady stream f (jet, shear or wake). Energy cascades upscale until the drag α stops it; enstrophy cascades down into the hyperviscosity.',
+  '',
+  'move   drag the fluid       → drift',
+  'hold   local noise σ(x)     → diffusion',
+  'shift  local drag           → damping',
+  'alt    move jet / obstacle  → f',
+].join('\n');
+const FALLBACK = { 'ω': 'w', '∇': 'grad ', 'Δ': 'L', '⁴': '^4', '−': '-', '·': '.', 'α': 'a', 'σ': 's', 'ν': 'nu', '≈': '~', '–': '-', '→': '->', '|': '|' };
+let capLines = [];
+function safeText(t) {
+  // swap any glyph whose Pretext-measured advance ≠ the grid advance (font fallback)
+  let out = '';
+  for (const ch of Array.from(t)) {
+    if (ch === '\n' || ch === ' ') { out += ch; continue; }
+    out += Math.abs(measureChar(ch) - adv) < 0.02 ? ch : (FALLBACK[ch] ?? '?');
+  }
+  return out;
+}
+function buildCaption() {
+  const capCols = Math.min(44, cols - 6);
+  if (capCols < 16) { capLines = []; return; }
+  const text = safeText(CAPTION);
+  const prepared = prepareWithSegments(text, FONT, { whiteSpace: 'pre-wrap' });
+  const { lines } = layoutWithLines(prepared, capCols * adv, lh);
+  capLines = lines.map((l) => ({ chars: Array.from(l.text.replace(/\s+$/, '')), w: Math.ceil(l.width / adv - 0.01) }));
+}
+
+// ───────── compose & draw ─────────
+let rmsS = 1;
+function writeText(r, c, str, pad = 1) {
+  if (r < 0 || r >= rows) return;
+  const chars = Array.from(str);
+  const a = Math.max(0, c - pad), b = Math.min(cols, c + chars.length + pad);
+  for (let k = a; k < b; k++) codes[r * cols + k] = SPACE;
+  for (let k = 0; k < chars.length; k++) { const cc = c + k; if (cc >= 0 && cc < cols) codes[r * cols + cc] = chars[k].charCodeAt(0); }
+  boxes.push([a, r, b - a, 1]);
+}
+function clearBox(c, r, w, h) {
+  for (let y = Math.max(0, r); y < Math.min(rows, r + h); y++) for (let x = Math.max(0, c); x < Math.min(cols, c + w); x++) codes[y * cols + x] = SPACE;
+  boxes.push([c, r, w, h]);
+}
+
+function composeField(f) {
+  const signed = cfg.qty === 'w' || cfg.qty === 'dye';
+  rmsS = rmsS * 0.92 + 0.08 * (latest.rms || 1e-6);
+  const inv = 1 / (cfg.exposure * (signed ? 2.4 : 3.2) * rmsS), g = cfg.gamma, dAmp = 1 / Math.max(2, glyphCount);
+  const text = cfg.mode === 'text';
+  for (let r = 0; r < rows; r++) {
+    const a = sy0[r], b = sy1[r], wy = swy[r], o = r * cols;
+    for (let c = 0; c < cols; c++) {
+      const i0 = sx0[c], i1 = sx1[c], wx = swx[c];
+      const q = (1 - wy) * ((1 - wx) * f[a + i0] + wx * f[a + i1]) + wy * ((1 - wx) * f[b + i0] + wx * f[b + i1]);
+      let v = signed ? 0.5 + 0.5 * q * inv : q * inv;
+      v = v <= 0 ? 0 : v >= 1 ? 1 : Math.pow(v, g);
+      v += dither[o + c] * dAmp;
+      codes[o + c] = text ? lutCodes[v <= 0 ? 0 : v >= 1 ? 255 : (v * 255) | 0] : SPACE;
+    }
+  }
+}
+
+function composeOverlays() {
+  boxes = [];
+  if (cfg.caption && capLines.length && rows > capLines.length + 8) {
+    const c0 = 3, r0 = 2;
+    // knock-out follows each line's Pretext width → ragged right edge
+    for (let i = -1; i <= capLines.length; i++) {
+      const L = capLines[Math.max(0, Math.min(capLines.length - 1, i))];
+      const w = (i < 0 || i >= capLines.length) ? Math.max(...capLines.map((l) => l.w)) * 0 + (capLines[0].w) : L.w;
+      clearBox(c0 - 2, r0 + i, Math.max(w, 1) + 4, 1);
+    }
+    capLines.forEach((L, i) => { for (let k = 0; k < L.chars.length && c0 + k < cols; k++) codes[(r0 + i) * cols + c0 + k] = L.chars[k].charCodeAt(0); });
+  }
+  if (latest && rows > 10) {
+    const m = latest, fmt = (x, d = 2) => x.toFixed(d);
+    const l1 = safeText(`t ${fmt(m.t)}  dt ${m.dt.toExponential(1)}  E ${fmt(m.E)}  Z ${fmt(m.Z, 0)}  ε ${fmt(cfg.eps)}  k_f ${fmt(cfg.kf, 1)}  α ${fmt(cfg.alpha)}  ν ${nuVal() ? nuVal().toExponential(0) + '  Re ' + Math.round(Math.sqrt(2 * m.E) * (2 * Math.PI / cfg.kf) / nuVal()) : 'hyper'}  ${Nx}×${Ny}  ${Math.round(m.sps)} steps/s${cfg.paused ? '  [paused]' : ''}`);
+    const l2 = safeText(`pretext · advance ${adv.toFixed(3)}px · grid ${cols}×${rows} · ${glyphCount} glyphs` + (rejected.length ? ` · ${rejected.length} rejected (fallback width)` : '') + ` · row drift ${rowDrift.toFixed(3)}px`);
+    writeText(rows - 3, 3, l1.slice(0, cols - 6));
+    writeText(rows - 2, 3, l2.slice(0, cols - 6));
+  }
+  if (cfg.spectrum && spec && cols > 70 && rows > 22) drawSpectrum();
+  if (cfg.stream === 'jet' || cfg.stream === 'wake') drawSource();
+  if (pointer.inside && (pointer.heat || pointer.calm)) {
+    const c = Math.floor((pointer.x - x0) / adv), r = Math.floor((pointer.y - y0) / lh);
+    writeText(r - 2, c + 2, pointer.calm ? safeText('−α local') : safeText(`+σ ×${pointer.heatLevel.toFixed(1)}`), 0);
+  }
+}
+
+function drawSource() {
+  // same geometry as the solver: radius / half-width is sR × domain height
+  const cx = cfg.sx * W, cy = cfg.sy * H, ry = cfg.sR * H, rx = cfg.sR * (2 * Math.PI * Ny / Nx) / (2 * Math.PI) * W;
+  const cc = Math.floor((cx - x0) / adv), cr = Math.floor((cy - y0) / lh);
+  const set = (c, r, ch) => { if (c >= 0 && c < cols && r >= 0 && r < rows) codes[r * cols + c] = ch.charCodeAt(0); };
+  if (cfg.stream === 'wake') {
+    const ec = Math.ceil(rx / adv) + 1, er = Math.ceil(ry / lh) + 1;
+    for (let r = cr - er; r <= cr + er; r++) for (let c = cc - ec; c <= cc + ec; c++) {
+      const dxp = (x0 + (c + 0.5) * adv - cx) / rx, dyp = (y0 + (r + 0.5) * lh - cy) / ry, d = Math.hypot(dxp, dyp);
+      if (d < 0.78) set(c, r, ' '); else if (d < 1.05) set(c, r, 'o');
+    }
+  } else {
+    const er = Math.max(0, Math.round(ry / lh));
+    for (let r = cr - er; r <= cr + er; r++) { for (let k = 4; k >= 1; k--) set(cc - k, r, '='); set(cc, r, '>'); }
+  }
+}
+
+function drawSpectrum() {
+  const w = 30, h = 9, c0 = cols - w - 4, r0 = rows - h - 6;
+  clearBox(c0 - 2, r0 - 1, w + 4, h + 3);
+  const kmax = spec.length - 1, lk = (k) => Math.log(k) / Math.log(kmax);
+  let emax = -Infinity;
+  for (let k = 1; k <= kmax; k++) if (spec[k] > 0) emax = Math.max(emax, Math.log10(spec[k]));
+  const emin = emax - 6;
+  const put = (x, y, ch) => { if (x >= 0 && x < w && y >= 0 && y < h) codes[(r0 + y) * cols + c0 + x] = ch.charCodeAt(0); };
+  const yOf = (le) => Math.round((emax - le) / (emax - emin) * (h - 1));
+  // reference slopes through the forcing scale: k^-5/3 (inverse cascade), k^-3 (enstrophy cascade)
+  const kf = Math.max(1, Math.min(kmax, Math.round(cfg.kf))), ef = spec[kf] > 0 ? Math.log10(spec[kf]) : emax - 2;
+  for (let x = 0; x < w; x++) {
+    const k = Math.pow(kmax, x / (w - 1)); if (k < 1) continue;
+    const le = k < kf ? ef - (5 / 3) * Math.log10(k / kf) : ef - 3 * Math.log10(k / kf);
+    put(x, yOf(le), '.');
+  }
+  for (let k = 1; k <= kmax; k++) if (spec[k] > 0) put(Math.round(lk(k) * (w - 1)), yOf(Math.log10(spec[k])), '*');
+  const kfx = Math.round(lk(kf) * (w - 1));
+  for (let x = 0; x < w; x++) codes[(r0 + h) * cols + c0 + x] = (x === kfx ? '+' : '-').charCodeAt(0);
+  writeText(r0 - 1, c0, safeText('E(k)   · k^-5/3 / k^-3'), 0);
+  writeText(r0 + h + 1, c0, safeText('1        k_f       k_max').slice(0, w), 0);
+}
+
+const fieldCanvas = document.createElement('canvas'), fctx = fieldCanvas.getContext('2d');
+let fimg = null;
+function drawFieldImage(f) {
+  if (fieldCanvas.width !== Nx || fieldCanvas.height !== Ny) { fieldCanvas.width = Nx; fieldCanvas.height = Ny; fimg = fctx.createImageData(Nx, Ny); }
+  const signed = cfg.qty === 'w' || cfg.qty === 'dye';
+  const inv = 1 / (cfg.exposure * (signed ? 2.4 : 3.2) * rmsS), g = cfg.gamma;
+  const bg = cfg.paper ? [236, 232, 220] : [12, 12, 11], fg = cfg.paper ? [22, 21, 19] : [233, 229, 216];
+  const d = fimg.data;
+  for (let q = 0; q < Nx * Ny; q++) {
+    let v = signed ? 0.5 + 0.5 * f[q] * inv : f[q] * inv; v = v <= 0 ? 0 : v >= 1 ? 1 : Math.pow(v, g);
+    d[4 * q] = bg[0] + (fg[0] - bg[0]) * v; d[4 * q + 1] = bg[1] + (fg[1] - bg[1]) * v; d[4 * q + 2] = bg[2] + (fg[2] - bg[2]) * v; d[4 * q + 3] = 255;
+  }
+  fctx.putImageData(fimg, 0, 0);
+  ctx.imageSmoothingEnabled = true; ctx.drawImage(fieldCanvas, 0, 0, W, H);
+}
+
+function draw() {
+  const css = getComputedStyle(document.body);
+  const bg = css.getPropertyValue('--bg').trim(), fg = css.getPropertyValue('--fg').trim();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  if (!latest || latest.Nx !== Nx || latest.Ny !== Ny) return;
+  const f = latest.field;
+  composeField(f);
+  composeOverlays();
+  if (cfg.mode === 'field') {
+    drawFieldImage(f);
+    ctx.fillStyle = bg;
+    for (const [c, r, w, h] of boxes) ctx.fillRect(x0 + c * adv, y0 + r * lh, w * adv, h * lh);
+  }
+  ctx.font = FONT; ctx.textBaseline = 'middle'; ctx.fillStyle = fg;
+  for (let r = 0; r < rows; r++) {
+    const s = String.fromCharCode.apply(null, codes.subarray(r * cols, (r + 1) * cols));
+    ctx.fillText(s, x0, y0 + r * lh + lh / 2);
+  }
+}
+
+// ───────── pointer → SDE ─────────
+const pointer = { x: 0, y: 0, vx: 0, vy: 0, inside: false, lastMove: 0, heat: false, calm: false, downT: 0, heatLevel: 0, lastT: 0 };
+canvas.addEventListener('pointermove', (e) => {
+  const t = performance.now(), dt = Math.max(1, t - (pointer.lastT || t - 16)) / 1000;
+  const vx = (e.clientX - pointer.x) / dt, vy = (e.clientY - pointer.y) / dt;
+  if (pointer.inside) { pointer.vx = 0.6 * pointer.vx + 0.4 * vx; pointer.vy = 0.6 * pointer.vy + 0.4 * vy; }
+  pointer.x = e.clientX; pointer.y = e.clientY; pointer.lastT = t; pointer.lastMove = t; pointer.inside = true;
+  if (pointer.heat || pointer.calm) pointer.calm = pointer.calm || e.shiftKey;
+  if (pointer.grab) moveSource(e.clientX, e.clientY);
+});
+function moveSource(px, py) { cfg.sx = Math.min(1, Math.max(0, px / W)); cfg.sy = Math.min(1, Math.max(0, py / H)); sendParams(); }
+canvas.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); });
+canvas.addEventListener('pointerdown', (e) => {
+  canvas.setPointerCapture(e.pointerId);
+  if ((e.altKey || e.button === 1) && (cfg.stream === 'jet' || cfg.stream === 'wake')) {
+    pointer.grab = true; moveSource(e.clientX, e.clientY); return;
+  }
+  pointer.x = e.clientX; pointer.y = e.clientY; pointer.inside = true; pointer.lastT = performance.now();
+  if (e.button === 2 || e.shiftKey) pointer.calm = true; else { pointer.heat = true; pointer.downT = performance.now(); }
+});
+const up = () => { pointer.heat = false; pointer.calm = false; pointer.grab = false; };
+canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+canvas.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && !e.buttons) pointer.inside = false; });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  cfg.eps = Math.max(0, Math.min(6, (cfg.eps || 0.02) * Math.exp(-e.deltaY * 0.0015)));
+  syncUI(); sendParams();
+}, { passive: false });
+
+function sendMouse() {
+  const t = performance.now();
+  if (!pointer.inside || !Nx) { worker.postMessage({ type: 'mouse', mouse: null }); return; }
+  const Lx = 2 * Math.PI, Ly = 2 * Math.PI * Ny / Nx;
+  const moving = t - pointer.lastMove < 80 && !pointer.grab;
+  if (!moving) { pointer.vx *= 0.8; pointer.vy *= 0.8; }
+  pointer.heatLevel = pointer.heat ? 3 + 9 * Math.min(1, (t - pointer.downT) / 1500) : 0;
+  worker.postMessage({ type: 'mouse', mouse: {
+    x: pointer.x / W * Lx, y: pointer.y / H * Ly,
+    vx: pointer.vx / W * Lx, vy: pointer.vy / H * Ly,
+    R: cfg.brush, push: moving ? 1 : 0, heat: pointer.heatLevel, calm: pointer.calm ? 40 : 0,
+  } });
+}
+
+// ───────── UI ─────────
+const sliders = ['size', 'exposure', 'gamma', 'eps', 'kf', 'alpha', 'speed', 'brush', 'U', 'sR', 'nuLog'];
+const fmtV = { size: (v) => v + 'px', speed: (v) => '×' + v, kf: (v) => (+v).toFixed(1), sR: (v) => Math.round(v * 100) + '%h', nuLog: () => (nuVal() ? nuVal().toExponential(0) : 'off') };
+function syncUI() {
+  for (const k of sliders) { $(k).value = cfg[k]; $(k + '-v').textContent = fmtV[k] ? fmtV[k](cfg[k]) : (+cfg[k]).toFixed(2); }
+  document.querySelectorAll('.opt[data-k]').forEach((el) => {
+    const k = el.dataset.k, v = el.dataset.v;
+    el.classList.toggle('on', v === 'toggle' ? !!cfg[k] : cfg[k] === v);
+  });
+  $('pause').classList.toggle('on', cfg.paused); $('pause').textContent = cfg.paused ? 'play' : 'pause';
+  $('theme').classList.toggle('on', cfg.paper);
+  document.body.classList.toggle('paper', cfg.paper);
+}
+function sendParams() { worker.postMessage({ type: 'params', p: simParams() }); save(); }
+for (const k of sliders) $(k).addEventListener('input', () => {
+  cfg[k] = +$(k).value; if (k === 'kf') cfg._kfUser = true;
+  syncUI();
+  if (k === 'size') layoutAll();
+  else if (k === 'speed') worker.postMessage({ type: 'speed', speed: cfg.speed });
+  else if (['eps', 'kf', 'alpha', 'U', 'sR', 'nuLog'].includes(k)) sendParams();
+  save();
+});
+document.querySelectorAll('.opt[data-k]').forEach((el) => el.addEventListener('click', () => {
+  const k = el.dataset.k, v = el.dataset.v;
+  if (v === 'toggle') cfg[k] = !cfg[k]; else cfg[k] = v;
+  if (k === 'qty') { worker.postMessage({ type: 'view', view: v }); rmsS = 1; }
+  if (k === 'ramp') buildRamp();
+  if (k === 'scale') { cfg._kfUser = false; layoutAll(); }
+  if (k === 'stream') { if (v === 'jet') { cfg.sx = 0.1; cfg.sy = 0.5; } else if (v === 'wake') { cfg.sx = 0.22; cfg.sy = 0.5; } sendParams(); }
+  syncUI(); save();
+}));
+$('custom').addEventListener('input', () => { cfg.ramp = 'custom'; buildRamp(); syncUI(); });
+$('pause').onclick = () => { cfg.paused = !cfg.paused; worker.postMessage({ type: 'pause', paused: cfg.paused }); syncUI(); };
+$('reseed').onclick = () => worker.postMessage({ type: 'reset' });
+$('theme').onclick = () => { cfg.paper = !cfg.paper; syncUI(); save(); };
+$('hide').onclick = () => $('panel').classList.add('hidden');
+$('toggle').onclick = () => $('panel').classList.remove('hidden');
+addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' && e.target.type === 'text') return;
+  if (e.key === 'h' || e.key === 'H') $('panel').classList.toggle('hidden');
+  else if (e.key === ' ') { e.preventDefault(); $('pause').onclick(); }
+  else if (e.key === 'r' || e.key === 'R') $('reseed').onclick();
+  else if (e.key === 'v' || e.key === 'V') { cfg.mode = cfg.mode === 'text' ? 'field' : 'text'; syncUI(); save(); }
+  else if (e.key === '.' && cfg.paused) worker.postMessage({ type: 'step' });
+});
+// stop the solver while the tab is hidden; resume in whatever state the user left it
+document.addEventListener('visibilitychange', () => worker.postMessage({ type: 'pause', paused: document.hidden || cfg.paused }));
+let rt = 0; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(layoutAll, 120); });
+
+function frame() {
+  sendMouse();
+  draw();
+  requestFrame();
+  requestAnimationFrame(frame);
+}
+
+// fonts first: Pretext measures with whatever font the canvas resolves
+const fontLoad = Promise.race([
+  document.fonts.load(`400 ${cfg.size}px "JetBrains Mono"`, 'Mω∇░'),
+  new Promise((r) => setTimeout(r, 2500)),
+]).catch(() => {});
+fontLoad.then(() => document.fonts.ready).then(() => { syncUI(); layoutAll(); requestAnimationFrame(frame); });
+})();
+</script>
+</body>
+</html>
